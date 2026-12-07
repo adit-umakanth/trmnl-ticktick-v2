@@ -19,6 +19,8 @@ LOG = logging.getLogger(__name__)
 LOG.setLevel(logging.INFO)
 # Wake shortly after a scheduled change so a device that wakes a little early still sees it.
 CHANGE_GRACE_SECONDS = 30
+# Skip an aligned wake this close to now and use the following one.
+MIN_ALIGNED_SECONDS = 60
 
 
 def respond(status, data):
@@ -39,8 +41,29 @@ def png(payload):
     }
 
 
+def aligned_refresh(local, period):
+    """Seconds until the next dashboard-local wall time that is a multiple of period after
+    midnight, such as :00 and :30 for 1,800 seconds."""
+    instant = local.timestamp()
+    midnight = datetime.combine(local.date(), time(), local.tzinfo)
+    elapsed = (local.replace(tzinfo=None) - midnight.replace(tzinfo=None)).total_seconds()
+    # Wall times can repeat for up to an hour when clocks fall back, so scan from an hour
+    # earlier and keep the soonest instant that is far enough ahead.
+    first = max(0, int((elapsed - 3600) // period))
+    last = int((elapsed + 7200) // period) + 2
+    ahead = []
+    for step in range(first, last + 1):
+        # Aware datetime arithmetic is wall-clock. Move skipped times forward by the gap.
+        wall = midnight + timedelta(seconds=step * period)
+        for fold in (0, 1):
+            seconds = resolve_imaginary(wall.replace(fold=fold)).timestamp() - instant
+            if seconds >= MIN_ALIGNED_SECONDS:
+                ahead.append(seconds)
+    return ceil(min(ahead))
+
+
 def display_timing(local, settings):
-    refresh = int(settings["REFRESH_SECONDS"])
+    refresh = aligned_refresh(local, int(settings["REFRESH_SECONDS"]))
     bedtime = time.fromisoformat(settings["BEDTIME"])
     wake_time = time.fromisoformat(settings["WAKE_TIME"])
     if bedtime == wake_time:
@@ -65,11 +88,13 @@ def display_timing(local, settings):
 
 
 def refresh_before_changes(local, refresh, changes):
-    """Shorten the refresh so the device wakes just after the next scheduled dashboard change."""
+    """Wake just after the next scheduled dashboard change when it comes no later than the
+    planned wake, so a change at :00 or :30 is not missed by a wake on the exact minute."""
     instant = local.timestamp()
-    for change in changes:
-        if change is not None and change > instant:
-            refresh = min(refresh, ceil(change - instant) + CHANGE_GRACE_SECONDS)
+    upcoming = [ceil(change - instant) for change in changes
+                if change is not None and change > instant]
+    if upcoming and min(upcoming) <= refresh:
+        return min(upcoming) + CHANGE_GRACE_SECONDS
     return refresh
 
 

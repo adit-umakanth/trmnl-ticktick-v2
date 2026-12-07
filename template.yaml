@@ -25,7 +25,7 @@ Parameters:
     Default: 1800
     MinValue: 60
     MaxValue: 86400
-    Description: Longest daytime wait between refreshes. Block, work-hours, and bedtime changes shorten it.
+    Description: Daytime refreshes align to multiples of this after local midnight. Block, work-hours, and bedtime changes come first.
   Bedtime:
     Type: String
     Default: '22:00'
