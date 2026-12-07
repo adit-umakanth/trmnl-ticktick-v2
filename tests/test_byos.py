@@ -1,7 +1,8 @@
 import base64
 import json
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from io import BytesIO
 from unittest.mock import Mock, patch
 
@@ -122,10 +123,13 @@ class ByosTests(unittest.TestCase):
 
     def test_unchanged_and_overlapping_snapshots(self):
         first = json.loads(self.request("/api/display")["body"])
-        self.time += 900
         same = json.loads(self.request("/api/display")["body"])
         self.assertEqual(first, same)
         self.assertEqual(first["refresh_rate"], 900)
+        # The next-update time changes the image even when the TickTick data does not.
+        self.time += 900
+        later = json.loads(self.request("/api/display")["body"])
+        self.assertNotEqual(first["filename"], later["filename"])
         self.assertFalse(first["update_firmware"])
         self.assertFalse(first["reset_firmware"])
         self.feed.sections = ([TaskRow("New task")], [], [], None, None)
@@ -136,9 +140,25 @@ class ByosTests(unittest.TestCase):
         decoded = base64.b64decode(old_image["body"])
         self.assertEqual(int(old_image["headers"]["Content-Length"]), len(decoded))
         self.assertEqual(old_image["headers"]["Content-Type"], "image/png")
+        first_update = datetime.fromtimestamp(1_794_999_000 + 900, timezone.utc)
         self.assertEqual(decoded, render([TaskRow("Test task")],
-                                         current=TimeBlock("Test block", "4:00pm - 5:30pm")))
-        self.assertEqual(self.feed.calls, 3)
+                                         current=TimeBlock("Test block", "4:00pm - 5:30pm"),
+                                         next_update=first_update))
+        self.assertEqual(self.feed.calls, 4)
+
+    def test_dashboard_shows_the_next_update_in_the_dashboard_time_zone(self):
+        settings = CONFIG | {"DASHBOARD_TIMEZONE": "America/Chicago", "REFRESH_SECONDS": "1800"}
+        # Sunday at 2:12:47 p.m. CST, with a block change at 2:30 p.m. CST.
+        now = datetime.fromisoformat("2026-11-22T20:12:47Z")
+        self.feed.block_change = datetime.fromisoformat("2026-11-22T20:30:00Z").timestamp()
+        display = json.loads(byos(self.event("/api/display"), settings, self.credentials,
+                                  self.storage, lambda: now, lambda token: self.feed)["body"])
+        self.assertEqual(display["refresh_rate"], 1063)
+        image = self.request("/images/{image}", image=display["filename"] + ".png")
+        expected = now.astimezone(ZoneInfo("America/Chicago")) + timedelta(seconds=1063)
+        self.assertEqual(expected.strftime("%H:%M:%S"), "14:30:30")
+        self.assertEqual(base64.b64decode(image["body"]),
+                         render(*self.feed.sections, next_update=expected))
 
     def test_display_switches_work_layout_in_dashboard_time_zone(self):
         settings = CONFIG | {"DASHBOARD_TIMEZONE": "America/Chicago"}
@@ -176,7 +196,10 @@ class ByosTests(unittest.TestCase):
                 display = json.loads(result["body"])
                 image = self.request("/images/{image}", image=display["filename"] + ".png")
                 expected_work = [TaskRow("Work task")] if show_work else None
-                self.assertEqual(base64.b64decode(image["body"]), render(work=expected_work))
+                local = datetime.fromisoformat(instant).astimezone(ZoneInfo("America/Chicago"))
+                self.assertEqual(base64.b64decode(image["body"]),
+                                 render(work=expected_work,
+                                        next_update=local + timedelta(seconds=refresh)))
                 paths = [call.args[0] for call in read.call_args_list]
                 self.assertEqual("/project/work/data" in paths, show_work)
                 self.assertEqual(display["refresh_rate"], refresh)
@@ -206,8 +229,11 @@ class ByosTests(unittest.TestCase):
                 self.assertEqual(display["refresh_rate"], refresh)
                 self.assertEqual(display["special_function"], "none")
                 image = self.request("/images/{image}", image=display["filename"] + ".png")
+                local = datetime.fromisoformat(instant).astimezone(ZoneInfo("America/Chicago"))
+                awake_image = render(*self.feed.sections,
+                                     next_update=local + timedelta(seconds=refresh))
                 self.assertEqual(base64.b64decode(image["body"]),
-                                 sleeping_image if sleeping else render(*self.feed.sections))
+                                 sleeping_image if sleeping else awake_image)
                 if sleeping:
                     self.credentials.assert_not_called()
                     ticktick.assert_not_called()

@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from PIL import Image, ImageDraw
 
 from dashboard import (TaskRow, TimeBlock, fit, habit_titles, next_block_change,
-                       next_work_hours_change, render, task_rows, time_blocks)
+                       next_update_label, next_work_hours_change, render, task_rows, time_blocks)
 
 
 class DashboardTests(unittest.TestCase):
@@ -84,6 +84,29 @@ class DashboardTests(unittest.TestCase):
         # The previous native-size render left three empty columns after the d.
         self.assertLessEqual(max(right - left - 1
                                  for left, right in zip(dark_columns, dark_columns[1:])), 2)
+
+    def test_next_update_appears_only_in_the_todos_header(self):
+        options = dict(habits=["Read"], current=TimeBlock("Planning", "6:00pm - 7:00pm"))
+        for work in ((), None):
+            with self.subTest(work=work):
+                plain = render([TaskRow("Fixture task")] * 20, work, **options)
+                stamped = render([TaskRow("Fixture task")] * 20, work, **options,
+                                 next_update=datetime(2026, 11, 24, 16, 42, 59))
+                self.assertNotEqual(plain, stamped)
+                with (Image.open(BytesIO(plain)) as before,
+                      Image.open(BytesIO(stamped)) as after):
+                    header = (600, 105, 786, 134)
+                    self.assertEqual(before.crop(header).getextrema()[0], 170)  # Rounded corner
+                    self.assertEqual(after.crop(header).getextrema()[0], 85)
+                    before, after = before.convert("L"), after.convert("L")
+                    before.paste(255, header)
+                    after.paste(255, header)
+                    self.assertEqual(before.tobytes(), after.tobytes())
+
+    def test_next_update_label(self):
+        self.assertEqual(next_update_label(datetime(2026, 11, 24, 16, 42, 59)),
+                         "Next update 4:42pm")
+        self.assertEqual(next_update_label(datetime(2026, 11, 24, 0, 5)), "Next update 12:05am")
 
     def test_overflow_count_changes_render(self):
         self.assertNotEqual(render([TaskRow("Same task")] * 9), render([TaskRow("Same task")] * 10))

@@ -212,12 +212,14 @@ def briefcase_icon(draw, x, y):
     draw.rectangle((x - 1, y - 1, x + 1, y + 1), fill=WHITE)
 
 
-def task_card(draw, title, tasks, y, bottom, *, icon, empty):
+def task_card(draw, title, tasks, y, bottom, *, icon, empty, note=None):
     draw.rounded_rectangle((12, y, 787, bottom), radius=10, outline=LIGHT)
     draw.line((13, y + 30, 786, y + 30), fill=LIGHT)
     draw.ellipse((28, y + 4, 50, y + 26), outline=LIGHT)
     icon(draw, 39, y + 15)
     draw_text(draw, (59, y + 15), title, 16, 650, anchor="lm")
+    if note:
+        draw_text(draw, (770, y + 15), note, 10, fill=DARK, anchor="rm")
     lines = []
     for task in tasks:
         lines.append((task.title, False))
@@ -291,8 +293,12 @@ def habits_strip(draw, habits):
                   14, anchor="mm")
 
 
+def next_update_label(value):
+    return "Next update " + value.strftime("%I:%M%p").lstrip("0").lower()
+
+
 def render(inbox=(), work=(), habits=(), current=None, upcoming=None, *, outage=False,
-           sleep_until=None):
+           sleep_until=None, next_update=None):
     image = Image.new("L", (800, 480), WHITE)
     draw = ImageDraw.Draw(image)
     if sleep_until is not None:
@@ -310,7 +316,8 @@ def render(inbox=(), work=(), habits=(), current=None, upcoming=None, *, outage=
         block_panel(draw, current, upcoming)
         # None hides the Work card. An empty sequence still shows its empty state.
         task_card(draw, "Todos", inbox, 104, 418 if work is None else 257,
-                  icon=list_icon, empty="No tasks due")
+                  icon=list_icon, empty="No tasks due",
+                  note=next_update and next_update_label(next_update))
         if work is not None:
             task_card(draw, "Work Tasks", work, 265, 418,
                       icon=briefcase_icon, empty="No active tasks")

@@ -25,6 +25,7 @@ def main():
         TimeBlock("Sample block B", "5:30pm - 6:15pm"),
         outage=options.outage,
         sleep_until=datetime(2026, 11, 24, 7) if options.sleep else None,
+        next_update=datetime(2026, 11, 24, 16, 42),
     ))
 
 

@@ -56,3 +56,13 @@ Tracked in [issue #1](https://github.com/adit-umakanth/trmnl-ticktick-v2/issues/
 - [ ] With approval, deploy with `RefreshSeconds` set to 1800. The guided deploy keeps the stack's saved value of 900 unless it is changed at the prompt.
 - [x] The owner confirmed on the physical OG on December 7, 2026 that the display updated early when a new time block started.
 - [ ] Verify on the physical OG that the display updates shortly after a block ends and at the weekday work-hours changes.
+
+## Next-update timestamp
+
+Tracked in [issue #5](https://github.com/adit-umakanth/trmnl-ticktick-v2/issues/5). The owner chose the right end of the Todos header bar from mockups of four positions.
+
+- [x] Calculate the refresh interval before rendering, then pass the dashboard-local next-update time to the renderer.
+- [x] Draw “Next update h:mmam/pm” at 10 px in dark gray, right-aligned in the Todos header bar. Leave the sleep and outage screens unchanged.
+- [x] Add fixture tests for the label, the header-only image change in both layouts, the dashboard time zone, and snapshot reuse. All 40 offline tests passed, and the opt-in live TickTick test was skipped. The work-hours and after-hours previews were visually inspected.
+- [ ] With approval, deploy the change.
+- [x] The owner confirmed on the physical OG on December 7, 2026 that the timestamp works.
