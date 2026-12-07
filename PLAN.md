@@ -65,4 +65,4 @@ Tracked in [issue #5](https://github.com/adit-umakanth/trmnl-ticktick-v2/issues/
 - [x] Draw “Next update h:mmam/pm” at 10 px in dark gray, right-aligned in the Todos header bar. Leave the sleep and outage screens unchanged.
 - [x] Add fixture tests for the label, the header-only image change in both layouts, the dashboard time zone, and snapshot reuse. All 40 offline tests passed, and the opt-in live TickTick test was skipped. The work-hours and after-hours previews were visually inspected.
 - [ ] With approval, deploy the change.
-- [ ] Verify on the physical OG that the timestamp is legible and matches the next refresh.
+- [x] The owner confirmed on the physical OG on December 7, 2026 that the timestamp works.
