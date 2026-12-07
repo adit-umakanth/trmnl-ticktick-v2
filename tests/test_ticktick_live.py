@@ -24,7 +24,7 @@ class TickTickLiveTests(unittest.TestCase):
         if not token:
             self.fail("Load the TickTick token from Keychain or TICKTICK_TOKEN")
         try:
-            sections = TickTick(token).dashboard(*ids, now)
+            *sections, _block_change = TickTick(token).dashboard(*ids, now)
         except TickTickError as error:
             self.fail(f"Live TickTick verification failed ({error})")
 

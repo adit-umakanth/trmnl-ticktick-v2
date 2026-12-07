@@ -40,7 +40,8 @@ class TickTickTests(unittest.TestCase):
                           side_effect=[[task], work, blocks, habits, checkins]) as read:
             self.assertEqual(self.client.dashboard("inbox", "work", "blocks", self.now),
                              ([TaskRow("Inbox task")], [TaskRow("Work task")], ["Partial goal"],
-                              None, TimeBlock("Planning", "9:00am - 10:00am")))
+                              None, TimeBlock("Planning", "9:00am - 10:00am"),
+                              datetime(2026, 11, 18, 9, tzinfo=timezone.utc).timestamp()))
         read.assert_any_call("/project/blocks/data")
         read.assert_any_call("/task/filter", {"projectIds": ["inbox"], "status": [0]})
         read.assert_any_call("/habit/checkins?habitIds=a%2Cb%2Cc&from=20261118&to=20261119")
@@ -132,7 +133,7 @@ class TickTickTests(unittest.TestCase):
             with self.subTest(state=state), patch.object(
                 self.client, "read", side_effect=[[], work, blocks, habits, sections, rows]
             ) as read:
-                _, _, titles, _, _ = self.client.dashboard("inbox", "work", "blocks", self.now)
+                titles = self.client.dashboard("inbox", "work", "blocks", self.now)[2]
                 self.assertEqual(titles, expected)
                 read.assert_any_call("/habit/sections")
                 read.assert_any_call("/habit/checkins?habitIds=a%2Cb%2Cc%2Cd&from=20261118&to=20261119")
