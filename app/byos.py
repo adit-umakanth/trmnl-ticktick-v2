@@ -113,9 +113,9 @@ def byos(event, settings, credentials, snapshots, clock, ticktick=TickTick):
                 settings["INBOX_ID"], settings["WORK_LIST_ID"],
                 settings["TIME_BLOCKING_LIST_ID"], local
             )
-            payload = render(*sections)
             refresh = refresh_before_changes(local, refresh,
                                              (block_change, next_work_hours_change(local)))
+            payload = render(*sections, next_update=local + timedelta(seconds=refresh))
         except TickTickError as error:
             LOG.warning(json.dumps({"event": "ticktick_unavailable", "reason": str(error)}))
             payload = render(outage=True)
