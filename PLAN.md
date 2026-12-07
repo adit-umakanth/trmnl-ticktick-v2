@@ -56,6 +56,8 @@ Tracked in [issue #1](https://github.com/adit-umakanth/trmnl-ticktick-v2/issues/
 - [ ] With approval, deploy with `RefreshSeconds` set to 1800. The guided deploy keeps the stack's saved value of 900 unless it is changed at the prompt.
 - [x] The owner confirmed on the physical OG on December 7, 2026 that the display updated early when a new time block started.
 - [ ] Verify on the physical OG that the display updates shortly after a block ends and at the weekday work-hours changes.
+- [x] Align the default awake refresh to the next dashboard-local :00 or :30, skipping one under 60 seconds away. Use the change-based wake when a block or work-hours change comes no later than that time. All 42 offline tests passed, and the opt-in live TickTick test was skipped.
+- [ ] Verify on the physical OG that a refresh with no nearby change lands on :00 or :30.
 
 ## Next-update timestamp
 
