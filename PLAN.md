@@ -54,4 +54,5 @@ Tracked in [issue #1](https://github.com/adit-umakanth/trmnl-ticktick-v2/issues/
 - [x] SAM lint passed.
 - [ ] Run the Linux arm64 container build. Docker is not available in the development container.
 - [ ] With approval, deploy with `RefreshSeconds` set to 1800. The guided deploy keeps the stack's saved value of 900 unless it is changed at the prompt.
-- [ ] Verify on the physical OG that the display updates shortly after a block starts and ends.
+- [x] The owner confirmed on the physical OG on December 7, 2026 that the display updated early when a new time block started.
+- [ ] Verify on the physical OG that the display updates shortly after a block ends and at the weekday work-hours changes.
