@@ -22,9 +22,10 @@ Parameters:
     Type: String
   RefreshSeconds:
     Type: Number
-    Default: 900
+    Default: 1800
     MinValue: 60
     MaxValue: 86400
+    Description: Longest daytime wait between refreshes. Block, work-hours, and bedtime changes shorten it.
   Bedtime:
     Type: String
     Default: '22:00'

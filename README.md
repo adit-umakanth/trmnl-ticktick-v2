@@ -4,6 +4,8 @@ A single-device BYOS server for the TRMNL OG. It uses the TickTick Open API, dra
 
 Work Tasks appears on refresh from 8:00 a.m. up to 5:00 p.m., Monday to Friday, in the configured dashboard time zone. After hours and on weekends, Todos fills the space.
 
+While awake, the dashboard refreshes at most every 30 minutes by default. It wakes 30 seconds after the next Time Blocking block starts or ends, or after Work Tasks appears or hides at 8:00 a.m. and 5:00 p.m. on weekdays, if that comes first.
+
 The dashboard sleeps from 10:00 p.m. to 7:00 a.m. daily by default, in the configured dashboard time zone. At bedtime it shows the next refresh time and asks the device to wait until wake-up. A manual refresh during the window recalculates the remaining wait. The dashboard skips TickTick and credential reads during sleep and resumes its usual cadence at wake-up.
 
 The renderer uses antialiased Source Sans 3 with native grayscale levels 0, 85, 170, and 255 in a 2-bit grayscale PNG. The OG requires firmware 1.6.0 or newer for this format. Source Sans 3 is bundled under the [SIL Open Font License](app/fonts/OFL.txt). [TRMNL image format guide](https://docs.trmnl.com/go/diy/imagemagick-guide)
@@ -88,6 +90,8 @@ The deployment helper passes the saved settings to SAM as defaults for `InboxId`
 
 Set `Bedtime` and `WakeTime` in guided SAM deployment using 24-hour `HH:MM` in the dashboard time zone. A window such as `22:00` to `22:15` ends the same evening. Set both to the same time to disable sleep. If a scheduled time repeats when clocks fall back, the first occurrence applies. If clocks skip it in spring, the transition moves forward by the size of the clock change.
 
+`RefreshSeconds` sets the longest daytime wait between refreshes. It defaults to `1800`. An existing stack keeps its saved value, so enter `1800` at the guided prompt to adopt the new default.
+
 API Gateway uses the public source IPv4 as the sole access gate for all BYOS routes. Any client reaching API Gateway from the allowed public IP can fetch dashboard images. Setup returns fixed firmware compatibility values, and the server ignores the `ID` and `Access-Token` headers.
 
 ```sh
@@ -101,7 +105,7 @@ Enter the output URL as the custom server base in the OG Wi-Fi setup and keep th
 
 ### Regional monthly estimate
 
-Time Blocking adds one TickTick project read per display request. At 15-minute refreshes and 30 days, budget for 2,880 device wakes and up to 5,760 display and image requests. A planning estimate for `us-east-1` is **about $0.10–$0.15/month before free allowances** at normal traffic. Approximately $0.02 is REST API requests, $0.025 is Lambda at one second averaged over all invocations and 256 MB arm64, $0.02 is S3 requests and storage, and $0.01 covers standard SecureString KMS usage and modest logs. The rest allows for data transfer and variance. Actual execution time, log volume, data transfer, and rejected traffic can change the bill.
+Time Blocking adds one TickTick project read per display request. At the earlier fixed 15-minute refreshes and 30 days, budget for 2,880 device wakes and up to 5,760 display and image requests. A planning estimate for `us-east-1` is **about $0.10–$0.15/month before free allowances** at normal traffic. Approximately $0.02 is REST API requests, $0.025 is Lambda at one second averaged over all invocations and 256 MB arm64, $0.02 is S3 requests and storage, and $0.01 covers standard SecureString KMS usage and modest logs. The rest allows for data transfer and variance. Dynamic refreshes at a 30-minute maximum, with sleep hours, typically need fewer wakes than that budget. Actual execution time, log volume, data transfer, and rejected traffic can change the bill.
 
 - [API Gateway pricing](https://aws.amazon.com/api-gateway/pricing/)
 - [Lambda pricing](https://aws.amazon.com/lambda/pricing/)

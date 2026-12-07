@@ -11,12 +11,14 @@ from zoneinfo import ZoneInfo
 
 from dateutil.tz import resolve_imaginary
 
-from dashboard import render
+from dashboard import next_work_hours_change, render
 from snapshots import Snapshots
 from ticktick import TickTick, TickTickError
 
 LOG = logging.getLogger(__name__)
 LOG.setLevel(logging.INFO)
+# Wake shortly after a scheduled change so a device that wakes a little early still sees it.
+CHANGE_GRACE_SECONDS = 30
 
 
 def respond(status, data):
@@ -62,6 +64,15 @@ def display_timing(local, settings):
     return None, min(refresh, ceil(next_bedtime - instant))
 
 
+def refresh_before_changes(local, refresh, changes):
+    """Shorten the refresh so the device wakes just after the next scheduled dashboard change."""
+    instant = local.timestamp()
+    for change in changes:
+        if change is not None and change > instant:
+            refresh = min(refresh, ceil(change - instant) + CHANGE_GRACE_SECONDS)
+    return refresh
+
+
 def byos(event, settings, credentials, snapshots, clock, ticktick=TickTick):
     route = event.get("resource"), event.get("httpMethod")
     if route == ("/images/{image}", "GET"):
@@ -98,11 +109,13 @@ def byos(event, settings, credentials, snapshots, clock, ticktick=TickTick):
     else:
         token = credentials()["ticktick_token"]
         try:
-            sections = ticktick(token).dashboard(
+            *sections, block_change = ticktick(token).dashboard(
                 settings["INBOX_ID"], settings["WORK_LIST_ID"],
                 settings["TIME_BLOCKING_LIST_ID"], local
             )
             payload = render(*sections)
+            refresh = refresh_before_changes(local, refresh,
+                                             (block_change, next_work_hours_change(local)))
         except TickTickError as error:
             LOG.warning(json.dumps({"event": "ticktick_unavailable", "reason": str(error)}))
             payload = render(outage=True)

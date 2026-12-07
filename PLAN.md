@@ -43,3 +43,15 @@ Tracked in [issue #3](https://github.com/adit-umakanth/trmnl-ticktick-v2/issues/
 - [x] Run the offline suite, SAM lint, and the Linux arm64 container build. All 33 offline tests passed, and the opt-in live TickTick test was skipped. SAM lint and the build passed. Visually inspected the sleep preview and verified it was an 800×480 2-bit grayscale PNG at 2,231 bytes.
 - [x] Verify a same-day sleep window locally. With bedtime at 10:00 p.m. and wake-up at 10:15 p.m., the server returned 900 seconds at bedtime and 600 seconds for a 10:05 p.m. request. At 10:15 p.m. it served the regular dashboard.
 - [x] Verify the sleep screen and automatic wake-up on the physical OG. The owner confirmed the 10:00–10:15 p.m. window worked as expected on November 23, 2026. The overnight and daylight-saving timing checks used fixtures.
+
+## Dynamic refresh interval
+
+Tracked in [issue #1](https://github.com/adit-umakanth/trmnl-ticktick-v2/issues/1).
+
+- [x] Return the next Time Blocking boundary from the TickTick read: the earliest future start or end of an eligible block.
+- [x] Shorten the awake refresh to 30 seconds after the next block or weekday work-hours change. Keep the bedtime cap. Raise the default `RefreshSeconds` to 1800.
+- [x] Add fixture tests for block starts and ends, overlap, ignored blocks, work-hours boundaries across weekends and seasonal offsets, the configured maximum, and bedtime precedence. All 37 offline tests passed, and the opt-in live TickTick test was skipped.
+- [x] SAM lint passed.
+- [ ] Run the Linux arm64 container build. Docker is not available in the development container.
+- [ ] With approval, deploy with `RefreshSeconds` set to 1800. The guided deploy keeps the stack's saved value of 900 unless it is changed at the prompt.
+- [ ] Verify on the physical OG that the display updates shortly after a block starts and ends.

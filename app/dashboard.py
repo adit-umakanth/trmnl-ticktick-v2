@@ -64,8 +64,7 @@ def work_task_rows(tasks, active_column_id):
     return [TaskRow(task["title"]) for task in sorted(eligible, key=lambda task: task["sortOrder"])]
 
 
-def time_blocks(tasks, now):
-    # Compare absolute instants so repeated wall times at a DST transition stay distinct.
+def parse_blocks(tasks):
     blocks = []
     for task in tasks:
         if (not is_open(task) or task.get("isAllDay") in (True, "true")
@@ -76,6 +75,12 @@ def time_blocks(tasks, now):
             continue
         blocks.append((start.timestamp(), end.timestamp(), task.get("sortOrder", 0),
                        task["title"]))
+    return blocks
+
+
+def time_blocks(tasks, now):
+    # Compare absolute instants so repeated wall times at a DST transition stay distinct.
+    blocks = parse_blocks(tasks)
     instant = now.timestamp()
     # On overlap, prefer the block that started most recently, then the manual order.
     current = min((block for block in blocks if block[0] <= instant < block[1]),
@@ -83,6 +88,38 @@ def time_blocks(tasks, now):
     upcoming = min((block for block in blocks if block[0] > instant),
                    key=lambda block: (block[0], block[2]), default=None)
     return display_block(current, now), display_block(upcoming, now)
+
+
+def next_block_change(tasks, now):
+    """Return the earliest future instant at which the Current or Upcoming Block can change.
+
+    That is the next block start, or the end of any block in progress, as a POSIX timestamp.
+    """
+    instant = now.timestamp()
+    changes = [boundary for start, end, *_ in parse_blocks(tasks)
+               for boundary in (start, end) if boundary > instant]
+    return min(changes, default=None)
+
+
+WORK_START, WORK_END = time(8), time(17)
+
+
+def in_work_hours(now):
+    return now.weekday() < 5 and WORK_START <= now.time() < WORK_END
+
+
+def next_work_hours_change(now):
+    """Return the next weekday 8 a.m. or 5 p.m. in the dashboard time zone as a timestamp."""
+    instant = now.timestamp()
+    for offset in range(8):
+        day = now.date() + timedelta(days=offset)
+        if day.weekday() >= 5:
+            continue
+        for wall_time in (WORK_START, WORK_END):
+            boundary = datetime.combine(day, wall_time, now.tzinfo).timestamp()
+            if boundary > instant:
+                return boundary
+    return None
 
 
 def display_block(block, now):

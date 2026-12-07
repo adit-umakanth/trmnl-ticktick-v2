@@ -5,7 +5,8 @@ from zoneinfo import ZoneInfo
 
 from PIL import Image, ImageDraw
 
-from dashboard import TaskRow, TimeBlock, fit, habit_titles, render, task_rows, time_blocks
+from dashboard import (TaskRow, TimeBlock, fit, habit_titles, next_block_change,
+                       next_work_hours_change, render, task_rows, time_blocks)
 
 
 class DashboardTests(unittest.TestCase):
@@ -146,3 +147,47 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(time_blocks([tomorrow], now),
                          (None, TimeBlock("Tomorrow", "Thu 9:00am - 10:00am")))
         self.assertEqual(time_blocks([], now), (None, None))
+
+    def test_next_block_change_is_the_earliest_future_start_or_end(self):
+        zone = ZoneInfo("Etc/GMT+6")
+        now = datetime(2026, 11, 18, 17, 30, tzinfo=zone)
+
+        def task(start, end, **fields):
+            return dict(title="Block", startDate=start, dueDate=end, status=0) | fields
+
+        def at(value):
+            return datetime.fromisoformat(value).timestamp()
+
+        long_block = task("2026-11-18T23:00:00Z", "2026-11-19T02:00:00Z")
+        current = task("2026-11-18T23:30:00Z", "2026-11-19T00:15:00Z")
+        later = task("2026-11-19T00:45:00Z", "2026-11-19T01:00:00Z")
+        ignored = [
+            task("2026-11-18T23:40:00Z", "2026-11-19T00:00:00Z", isAllDay=True),
+            task("2026-11-18T23:40:00Z", "2026-11-19T00:00:00Z", status=2),
+            task("2026-11-18T23:40:00Z", None),
+            task("2026-11-18T22:00:00Z", "2026-11-18T23:30:00Z"),  # Ends now
+        ]
+        # The block in progress ends before the next one starts.
+        self.assertEqual(next_block_change([long_block, current, later, *ignored], now),
+                         at("2026-11-19T00:15:00Z"))
+        # An overlapping block ending changes Current even when another block remains.
+        self.assertEqual(next_block_change([long_block, later], now),
+                         at("2026-11-19T00:45:00Z"))
+        self.assertEqual(next_block_change([long_block], now), at("2026-11-19T02:00:00Z"))
+        # A block starting now has already changed the display.
+        self.assertEqual(next_block_change([task("2026-11-18T23:30:00Z",
+                                                 "2026-11-19T03:00:00Z")], now),
+                         at("2026-11-19T03:00:00Z"))
+        self.assertIsNone(next_block_change(ignored, now))
+
+    def test_next_work_hours_change_skips_weekends(self):
+        zone = ZoneInfo("America/Chicago")
+        cases = (
+            (datetime(2026, 11, 20, 7, 59, tzinfo=zone), datetime(2026, 11, 20, 8, tzinfo=zone)),
+            (datetime(2026, 11, 20, 8, tzinfo=zone), datetime(2026, 11, 20, 17, tzinfo=zone)),
+            (datetime(2026, 11, 20, 17, tzinfo=zone), datetime(2026, 11, 23, 8, tzinfo=zone)),
+            (datetime(2026, 11, 22, 23, tzinfo=zone), datetime(2026, 11, 23, 8, tzinfo=zone)),
+        )
+        for now, expected in cases:
+            with self.subTest(now=now):
+                self.assertEqual(next_work_hours_change(now), expected.timestamp())

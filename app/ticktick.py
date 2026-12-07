@@ -2,7 +2,7 @@
 
 import json
 from contextlib import contextmanager
-from datetime import date, time, timedelta
+from datetime import date, timedelta
 from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
@@ -11,7 +11,8 @@ from zoneinfo import ZoneInfoNotFoundError
 
 from dateutil.parser import isoparse
 
-from dashboard import habit_titles, task_rows, time_blocks, work_task_rows
+from dashboard import (habit_titles, in_work_hours, next_block_change, task_rows, time_blocks,
+                       work_task_rows)
 
 BASE_URL = "https://api.ticktick.com/open/v1"
 MAX_RESPONSE = 2_000_000
@@ -86,7 +87,7 @@ class TickTick:
                 raise TickTickError("inbox_membership")
             inbox_rows = task_rows(inbox, today, now.tzinfo)
         work_rows = None
-        if now.weekday() < 5 and time(8) <= now.time() < time(17):
+        if in_work_hours(now):
             with response_schema("work"):
                 work = self.project_data(work_id, "work_membership")
                 active_id = active_work_column_id(work["columns"])
@@ -94,6 +95,7 @@ class TickTick:
         with response_schema("time_blocking"):
             blocks = self.project_data(time_blocking_id, "time_blocking_membership")
             current, upcoming = time_blocks(blocks["tasks"], now)
+            block_change = next_block_change(blocks["tasks"], now)
         with response_schema("habits"):
             habits = self.read("/habit")
             if not isinstance(habits, list):
@@ -118,7 +120,7 @@ class TickTick:
             hidden = self.hidden_habit_ids(active, today)
         with response_schema("habits"):
             titles = habit_titles(scheduled, hidden, today)
-        return inbox_rows, work_rows, titles, current, upcoming
+        return inbox_rows, work_rows, titles, current, upcoming, block_change
 
     def project_data(self, project_id, mismatch):
         data = self.read(f"/project/{quote(project_id, safe='')}/data")

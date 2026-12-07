@@ -47,6 +47,7 @@ class MemoryS3:
 class Feed:
     def __init__(self):
         self.sections = ([TaskRow("Test task")], [], [], TimeBlock("Test block", "4:00pm - 5:30pm"), None)
+        self.block_change = None
         self.failure = None
         self.calls = 0
 
@@ -55,7 +56,7 @@ class Feed:
         self.calls += 1
         if self.failure:
             raise TickTickError(self.failure)
-        return self.sections
+        return (*self.sections, self.block_change)
 
 
 class ByosTests(unittest.TestCase):
@@ -152,18 +153,21 @@ class ByosTests(unittest.TestCase):
             "/project/blocks/data": {"project": {"id": "blocks"}, "tasks": []},
             "/habit": [],
         }
+        # Refreshes wake 30 seconds after the next work-hours change when it comes first.
         cases = (
-            ("2026-11-20T13:59:59Z", False),  # Friday just before 8 a.m. CST
-            ("2026-11-20T14:00:00Z", True),
-            ("2026-11-20T22:59:59Z", True),
-            ("2026-11-20T23:00:00Z", False),  # Friday at 5 p.m. CST
-            ("2026-11-21T16:00:00Z", False),  # Saturday
-            ("2026-11-22T16:00:00Z", False),  # Sunday
-            ("2026-11-23T14:00:00Z", True),   # Monday at 8 a.m. CST
-            ("2026-07-10T13:00:00Z", True),   # Friday at 8 a.m. CDT
-            ("2026-07-10T22:00:00Z", False),  # Friday at 5 p.m. CDT
+            ("2026-11-20T13:59:59Z", False, 31),  # Friday just before 8 a.m. CST
+            ("2026-11-20T14:00:00Z", True, 900),
+            ("2026-11-20T22:59:59Z", True, 31),
+            ("2026-11-20T23:00:00Z", False, 900),  # Friday at 5 p.m. CST
+            ("2026-11-21T16:00:00Z", False, 900),  # Saturday
+            ("2026-11-22T16:00:00Z", False, 900),  # Sunday
+            ("2026-11-23T14:00:00Z", True, 900),   # Monday at 8 a.m. CST
+            ("2026-11-23T13:50:00Z", False, 630),  # Monday at 7:50 a.m. CST
+            ("2026-07-10T13:00:00Z", True, 900),   # Friday at 8 a.m. CDT
+            ("2026-07-10T21:55:00Z", True, 330),   # Friday at 4:55 p.m. CDT
+            ("2026-07-10T22:00:00Z", False, 900),  # Friday at 5 p.m. CDT
         )
-        for instant, show_work in cases:
+        for instant, show_work, refresh in cases:
             with self.subTest(instant=instant), patch.object(
                 TickTick, "read", side_effect=lambda path, query=None: responses[path]
             ) as read:
@@ -175,7 +179,7 @@ class ByosTests(unittest.TestCase):
                 self.assertEqual(base64.b64decode(image["body"]), render(work=expected_work))
                 paths = [call.args[0] for call in read.call_args_list]
                 self.assertEqual("/project/work/data" in paths, show_work)
-                self.assertEqual(display["refresh_rate"], 900)
+                self.assertEqual(display["refresh_rate"], refresh)
 
     def test_overnight_display_and_morning_resume(self):
         settings = CONFIG | {"DASHBOARD_TIMEZONE": "America/Chicago",
@@ -236,6 +240,37 @@ class ByosTests(unittest.TestCase):
                         lambda token: self.feed)
         self.assertEqual(json.loads(response["body"])["refresh_rate"], 900)
         self.assertEqual(self.feed.calls, 1)
+
+    def test_refresh_wakes_just_after_the_next_block_change(self):
+        # 2026-11-22 is a Sunday, so work hours do not apply.
+        settings = CONFIG | {"REFRESH_SECONDS": "1800"}
+        now = datetime.fromisoformat("2026-11-22T15:00:00Z")
+        cases = (
+            (None, 1800),  # No blocks: the daytime maximum
+            ("2026-11-22T15:10:00Z", 630),  # Ten minutes away, plus 30 seconds
+            ("2026-11-22T15:29:31Z", 1800),  # Grace would pass the maximum
+            ("2026-11-22T15:45:00Z", 1800),  # Beyond the maximum
+            ("2026-11-22T14:00:00Z", 1800),  # Stale values are ignored
+        )
+        for change, expected in cases:
+            with self.subTest(change=change):
+                self.feed.block_change = change and datetime.fromisoformat(change).timestamp()
+                response = byos(self.event("/api/display"), settings, self.credentials,
+                                self.storage, lambda: now, lambda token: self.feed)
+                self.assertEqual(json.loads(response["body"])["refresh_rate"], expected)
+
+    def test_bedtime_wins_when_it_comes_before_a_block_change(self):
+        settings = CONFIG | {"REFRESH_SECONDS": "1800"}
+        self.feed.block_change = datetime.fromisoformat("2026-11-22T22:05:00Z").timestamp()
+        response = byos(self.event("/api/display"), settings, self.credentials, self.storage,
+                        lambda: datetime.fromisoformat("2026-11-22T21:50:00Z"),
+                        lambda token: self.feed)
+        self.assertEqual(json.loads(response["body"])["refresh_rate"], 600)
+        self.feed.block_change = datetime.fromisoformat("2026-11-22T21:55:00Z").timestamp()
+        response = byos(self.event("/api/display"), settings, self.credentials, self.storage,
+                        lambda: datetime.fromisoformat("2026-11-22T21:50:00Z"),
+                        lambda token: self.feed)
+        self.assertEqual(json.loads(response["body"])["refresh_rate"], 330)
 
     def test_outage_and_recovery(self):
         for reason in ("timeout", "http_503"):
