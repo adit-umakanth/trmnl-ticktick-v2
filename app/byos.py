@@ -4,6 +4,7 @@ import base64
 import json
 import logging
 import os
+import random
 from datetime import datetime, time, timedelta, timezone
 from functools import lru_cache
 from math import ceil
@@ -17,8 +18,11 @@ from ticktick import TickTick, TickTickError
 
 LOG = logging.getLogger(__name__)
 LOG.setLevel(logging.INFO)
-# Wake shortly after a scheduled change so a device that wakes a little early still sees it.
-CHANGE_GRACE_SECONDS = 30
+# Wake about 30 seconds after every scheduled time, with a few seconds of random jitter, so
+# requests avoid the exact :00 and :30 marks when the TickTick API is slow, and a device that
+# wakes a little early still sees the change.
+REFRESH_DELAY_SECONDS = 30
+REFRESH_JITTER_SECONDS = 5
 # Skip an aligned wake this close to now and use the following one.
 MIN_ALIGNED_SECONDS = 60
 
@@ -87,14 +91,20 @@ def display_timing(local, settings):
     return None, min(refresh, ceil(next_bedtime - instant))
 
 
+def refresh_delay():
+    """Seconds to add after a scheduled wake time: 30 seconds, plus or minus up to 5."""
+    return REFRESH_DELAY_SECONDS + random.randint(-REFRESH_JITTER_SECONDS,
+                                                  REFRESH_JITTER_SECONDS)
+
+
 def refresh_before_changes(local, refresh, changes):
-    """Wake just after the next scheduled dashboard change when it comes no later than the
-    planned wake, so a change at :00 or :30 is not missed by a wake on the exact minute."""
+    """Wake at the next scheduled dashboard change when it comes no later than the planned
+    wake. The caller adds the delay after either time."""
     instant = local.timestamp()
     upcoming = [ceil(change - instant) for change in changes
                 if change is not None and change > instant]
     if upcoming and min(upcoming) <= refresh:
-        return min(upcoming) + CHANGE_GRACE_SECONDS
+        return min(upcoming)
     return refresh
 
 
@@ -129,7 +139,9 @@ def byos(event, settings, credentials, snapshots, clock, ticktick=TickTick):
     now = clock()
     local = now.astimezone(ZoneInfo(settings["DASHBOARD_TIMEZONE"]))
     sleep_until, refresh = display_timing(local, settings)
+    delay = refresh_delay()
     if sleep_until is not None:
+        refresh += delay
         payload = render(sleep_until=sleep_until)
     else:
         token = credentials()["ticktick_token"]
@@ -139,10 +151,11 @@ def byos(event, settings, credentials, snapshots, clock, ticktick=TickTick):
                 settings["TIME_BLOCKING_LIST_ID"], local
             )
             refresh = refresh_before_changes(local, refresh,
-                                             (block_change, next_work_hours_change(local)))
+                                             (block_change, next_work_hours_change(local))) + delay
             payload = render(*sections, next_update=local + timedelta(seconds=refresh))
         except TickTickError as error:
             LOG.warning(json.dumps({"event": "ticktick_unavailable", "reason": str(error)}))
+            refresh += delay
             payload = render(outage=True)
     filename = snapshots.publish(payload, int(now.timestamp()))
     return respond(200, {

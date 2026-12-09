@@ -58,6 +58,8 @@ Tracked in [issue #1](https://github.com/adit-umakanth/trmnl-ticktick-v2/issues/
 - [ ] Verify on the physical OG that the display updates shortly after a block ends and at the weekday work-hours changes.
 - [x] Align the default awake refresh to the next dashboard-local :00 or :30, skipping one under 60 seconds away. Use the change-based wake when a block or work-hours change comes no later than that time. All 42 offline tests passed, and the opt-in live TickTick test was skipped.
 - [ ] Verify on the physical OG that a refresh with no nearby change lands on :00 or :30.
+- [x] Delay every scheduled wake by 30 seconds plus or minus up to 5 at random: the aligned maximum interval, bedtime, wake-up, block starts and ends (including those on :15), work-hours changes, and the outage wake. This replaces the fixed 30-second grace after changes and keeps requests off the exact :00 and :30 marks, where TickTick API errors were frequent. All 45 offline tests passed, and the opt-in live TickTick test was skipped.
+- [ ] With approval, deploy the jittered delay and confirm in the Lambda logs that `ticktick_unavailable` warnings drop.
 
 ## Next-update timestamp
 

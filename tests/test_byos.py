@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from io import BytesIO
 from unittest.mock import Mock, patch
 
-from byos import byos, lambda_handler
+from byos import byos, lambda_handler, refresh_delay
 from dashboard import TaskRow, TimeBlock, render
 from snapshots import Snapshots
 from ticktick import TickTick, TickTickError
@@ -66,6 +66,10 @@ class ByosTests(unittest.TestCase):
         self.feed = Feed()
         self.time = 1_794_999_000
         self.credentials = Mock(return_value=CREDENTIALS)
+        # Fix the jittered delay at its 30-second midpoint so expected intervals are exact.
+        delay = patch("byos.refresh_delay", return_value=30)
+        delay.start()
+        self.addCleanup(delay.stop)
 
     def event(self, route, method="GET", *, headers=None, image=None):
         event = {
@@ -125,7 +129,7 @@ class ByosTests(unittest.TestCase):
         first = json.loads(self.request("/api/display")["body"])
         same = json.loads(self.request("/api/display")["body"])
         self.assertEqual(first, same)
-        self.assertEqual(first["refresh_rate"], 600)  # 10:50 waits for 11:00
+        self.assertEqual(first["refresh_rate"], 630)  # 10:50 waits for 11:00, plus 30 seconds
         # The next-update time changes the image even when the TickTick data does not.
         self.time += 900
         later = json.loads(self.request("/api/display")["body"])
@@ -140,7 +144,7 @@ class ByosTests(unittest.TestCase):
         decoded = base64.b64decode(old_image["body"])
         self.assertEqual(int(old_image["headers"]["Content-Length"]), len(decoded))
         self.assertEqual(old_image["headers"]["Content-Type"], "image/png")
-        first_update = datetime.fromtimestamp(1_794_999_000 + 600, timezone.utc)
+        first_update = datetime.fromtimestamp(1_794_999_000 + 630, timezone.utc)
         self.assertEqual(decoded, render([TaskRow("Test task")],
                                          current=TimeBlock("Test block", "4:00pm - 5:30pm"),
                                          next_update=first_update))
@@ -176,16 +180,16 @@ class ByosTests(unittest.TestCase):
         # Refreshes wake 30 seconds after the next work-hours change when it comes first.
         cases = (
             ("2026-11-20T13:59:59Z", False, 31),  # Friday just before 8 a.m. CST
-            ("2026-11-20T14:00:00Z", True, 900),
+            ("2026-11-20T14:00:00Z", True, 930),
             ("2026-11-20T22:59:59Z", True, 31),
-            ("2026-11-20T23:00:00Z", False, 900),  # Friday at 5 p.m. CST
-            ("2026-11-21T16:00:00Z", False, 900),  # Saturday
-            ("2026-11-22T16:00:00Z", False, 900),  # Sunday
-            ("2026-11-23T14:00:00Z", True, 900),   # Monday at 8 a.m. CST
+            ("2026-11-20T23:00:00Z", False, 930),  # Friday at 5 p.m. CST
+            ("2026-11-21T16:00:00Z", False, 930),  # Saturday
+            ("2026-11-22T16:00:00Z", False, 930),  # Sunday
+            ("2026-11-23T14:00:00Z", True, 930),   # Monday at 8 a.m. CST
             ("2026-11-23T13:50:00Z", False, 630),  # Monday at 7:50 a.m. CST
-            ("2026-07-10T13:00:00Z", True, 900),   # Friday at 8 a.m. CDT
+            ("2026-07-10T13:00:00Z", True, 930),   # Friday at 8 a.m. CDT
             ("2026-07-10T21:55:00Z", True, 330),   # Friday at 4:55 p.m. CDT
-            ("2026-07-10T22:00:00Z", False, 900),  # Friday at 5 p.m. CDT
+            ("2026-07-10T22:00:00Z", False, 930),  # Friday at 5 p.m. CDT
         )
         for instant, show_work, refresh in cases:
             with self.subTest(instant=instant), patch.object(
@@ -211,11 +215,11 @@ class ByosTests(unittest.TestCase):
         wake = datetime.fromisoformat("2026-11-22T06:30:00-06:00")
         sleeping_image = render(sleep_until=wake)
         cases = (
-            ("2026-11-22T04:14:59.500Z", 1, False),  # Just before Saturday bedtime
-            ("2026-11-22T04:15:00Z", 29_700, True),  # Saturday bedtime
-            ("2026-11-22T06:00:00Z", 23_400, True),  # Sunday midnight
-            ("2026-11-22T12:29:59.500Z", 1, True),  # Just before Sunday wake-up
-            ("2026-11-22T12:30:00Z", 900, False),  # Sunday wake-up
+            ("2026-11-22T04:14:59.500Z", 31, False),  # Just before Saturday bedtime
+            ("2026-11-22T04:15:00Z", 29_730, True),  # Saturday bedtime
+            ("2026-11-22T06:00:00Z", 23_430, True),  # Sunday midnight
+            ("2026-11-22T12:29:59.500Z", 31, True),  # Just before Sunday wake-up
+            ("2026-11-22T12:30:00Z", 930, False),  # Sunday wake-up
         )
         for instant, refresh, sleeping in cases:
             with self.subTest(instant=instant):
@@ -245,11 +249,11 @@ class ByosTests(unittest.TestCase):
     def test_sleep_refresh_uses_elapsed_seconds_across_daylight_saving_changes(self):
         settings = CONFIG | {"DASHBOARD_TIMEZONE": "America/Chicago"}
         cases = (
-            ("2026-03-08T04:00:00Z", "07:00", 8 * 3600),
-            ("2026-11-01T03:00:00Z", "07:00", 10 * 3600),
-            ("2026-03-08T04:00:00Z", "02:30", 4.5 * 3600),  # Skipped, occurs at 3:30 CDT
-            ("2026-11-01T03:00:00Z", "01:30", 3.5 * 3600),  # First 1:30, in CDT
-            ("2026-11-01T07:00:00Z", "01:30", 900),  # Second 1:00, after wake-up
+            ("2026-03-08T04:00:00Z", "07:00", 8 * 3600 + 30),
+            ("2026-11-01T03:00:00Z", "07:00", 10 * 3600 + 30),
+            ("2026-03-08T04:00:00Z", "02:30", 4.5 * 3600 + 30),  # Skipped, occurs at 3:30 CDT
+            ("2026-11-01T03:00:00Z", "01:30", 3.5 * 3600 + 30),  # First 1:30, in CDT
+            ("2026-11-01T07:00:00Z", "01:30", 930),  # Second 1:00, after wake-up
         )
         for instant, wake_time, expected in cases:
             with self.subTest(instant=instant, wake_time=wake_time):
@@ -264,7 +268,7 @@ class ByosTests(unittest.TestCase):
                         self.credentials, self.storage,
                         lambda: datetime.fromisoformat("2026-11-22T23:00:00Z"),
                         lambda token: self.feed)
-        self.assertEqual(json.loads(response["body"])["refresh_rate"], 900)
+        self.assertEqual(json.loads(response["body"])["refresh_rate"], 930)
         self.assertEqual(self.feed.calls, 1)
 
     def test_refresh_wakes_just_after_the_next_block_change(self):
@@ -272,12 +276,12 @@ class ByosTests(unittest.TestCase):
         settings = CONFIG | {"REFRESH_SECONDS": "1800"}
         now = datetime.fromisoformat("2026-11-22T15:00:00Z")
         cases = (
-            (None, 1800),  # No blocks: the next half hour
+            (None, 1830),  # No blocks: the next half hour, plus 30 seconds
             ("2026-11-22T15:10:00Z", 630),  # Ten minutes away, plus 30 seconds
             ("2026-11-22T15:29:31Z", 1801),  # Before the half hour, so wake just after it
             ("2026-11-22T15:30:00Z", 1830),  # On the half hour, so wake just after it
-            ("2026-11-22T15:45:00Z", 1800),  # After the half hour
-            ("2026-11-22T14:00:00Z", 1800),  # Stale values are ignored
+            ("2026-11-22T15:45:00Z", 1830),  # After the half hour
+            ("2026-11-22T14:00:00Z", 1830),  # Stale values are ignored
         )
         for change, expected in cases:
             with self.subTest(change=change):
@@ -290,12 +294,12 @@ class ByosTests(unittest.TestCase):
         # Sundays in Chicago, so work hours do not apply.
         settings = CONFIG | {"DASHBOARD_TIMEZONE": "America/Chicago", "REFRESH_SECONDS": "1800"}
         cases = (
-            ("2026-11-22T15:12:00Z", 1080),  # 9:12 a.m. waits for 9:30
-            ("2026-11-22T15:30:00Z", 1800),  # 9:30 a.m. waits for 10:00
-            ("2026-11-22T15:45:20.500Z", 880),  # Rounds partial seconds up
-            ("2026-11-22T15:59:30Z", 1830),  # Under a minute away, so skip to 10:30
-            ("2026-11-22T15:59:00Z", 60),
-            ("2026-11-22T03:45:00Z", 900),  # 9:45 p.m. waits for 10:00 p.m. bedtime
+            ("2026-11-22T15:12:00Z", 1110),  # 9:12 a.m. waits for 9:30:30
+            ("2026-11-22T15:30:00Z", 1830),  # 9:30 a.m. waits for 10:00:30
+            ("2026-11-22T15:45:20.500Z", 910),  # Rounds partial seconds up
+            ("2026-11-22T15:59:30Z", 1860),  # Under a minute away, so skip to 10:30:30
+            ("2026-11-22T15:59:00Z", 90),
+            ("2026-11-22T03:45:00Z", 930),  # 9:45 p.m. waits for 10:00:30 p.m., after bedtime
         )
         for instant, expected in cases:
             with self.subTest(instant=instant):
@@ -309,10 +313,10 @@ class ByosTests(unittest.TestCase):
         settings = CONFIG | {"DASHBOARD_TIMEZONE": "America/Chicago", "REFRESH_SECONDS": "1800",
                              "BEDTIME": "12:00", "WAKE_TIME": "12:00"}
         cases = (
-            ("2026-03-08T07:45:00Z", 900),  # 1:45 CST, next is 3:00 CDT
-            ("2026-11-01T06:10:00Z", 1200),  # First 1:10 CDT, next is 1:30 CDT
-            ("2026-11-01T06:45:00Z", 900),  # First 1:45 CDT, next is the repeated 1:00 CST
-            ("2026-11-01T07:15:00Z", 900),  # Second 1:15 CST, next is 1:30 CST
+            ("2026-03-08T07:45:00Z", 930),  # 1:45 CST, next is 3:00 CDT
+            ("2026-11-01T06:10:00Z", 1230),  # First 1:10 CDT, next is 1:30 CDT
+            ("2026-11-01T06:45:00Z", 930),  # First 1:45 CDT, next is the repeated 1:00 CST
+            ("2026-11-01T07:15:00Z", 930),  # Second 1:15 CST, next is 1:30 CST
         )
         for instant, expected in cases:
             with self.subTest(instant=instant):
@@ -327,7 +331,7 @@ class ByosTests(unittest.TestCase):
         response = byos(self.event("/api/display"), settings, self.credentials, self.storage,
                         lambda: datetime.fromisoformat("2026-11-22T21:50:00Z"),
                         lambda token: self.feed)
-        self.assertEqual(json.loads(response["body"])["refresh_rate"], 600)
+        self.assertEqual(json.loads(response["body"])["refresh_rate"], 630)
         self.feed.block_change = datetime.fromisoformat("2026-11-22T21:55:00Z").timestamp()
         response = byos(self.event("/api/display"), settings, self.credentials, self.storage,
                         lambda: datetime.fromisoformat("2026-11-22T21:50:00Z"),
@@ -349,3 +353,36 @@ class ByosTests(unittest.TestCase):
 
     def test_unknown_image(self):
         self.assertEqual(self.request("/images/{image}", image="unknown.png")["statusCode"], 404)
+
+    def test_refresh_delay_is_thirty_seconds_plus_or_minus_five(self):
+        with patch("byos.random.randint", side_effect=lambda low, high: low):
+            self.assertEqual(refresh_delay(), 25)
+        with patch("byos.random.randint", side_effect=lambda low, high: high):
+            self.assertEqual(refresh_delay(), 35)
+        self.assertTrue(all(25 <= refresh_delay() <= 35 for _ in range(200)))
+
+    def test_every_scheduled_wake_uses_the_jittered_delay(self):
+        # Sunday in Chicago, so work hours do not apply.
+        settings = CONFIG | {"DASHBOARD_TIMEZONE": "America/Chicago", "REFRESH_SECONDS": "1800"}
+        cases = (
+            ("2026-11-22T15:12:00Z", None, 1080),  # Aligned 9:30 a.m.
+            ("2026-11-22T15:12:00Z", "2026-11-22T15:15:00Z", 180),  # Block change on :15
+            ("2026-11-22T03:45:00Z", None, 900),  # 10:00 p.m. bedtime
+            ("2026-11-22T06:00:00Z", None, 25_200),  # 7:00 a.m. wake-up
+        )
+        for delay in (25, 35):
+            for instant, change, base in cases:
+                with self.subTest(delay=delay, instant=instant, change=change), \
+                     patch("byos.refresh_delay", return_value=delay):
+                    self.feed.block_change = change and datetime.fromisoformat(change).timestamp()
+                    response = byos(self.event("/api/display"), settings, self.credentials,
+                                    self.storage, lambda: datetime.fromisoformat(instant),
+                                    lambda token: self.feed)
+                    self.assertEqual(json.loads(response["body"])["refresh_rate"], base + delay)
+        # An outage screen uses the same delay after the aligned wake.
+        self.feed.failure = "timeout"
+        with patch("byos.refresh_delay", return_value=27), self.assertLogs("byos", "WARNING"):
+            response = byos(self.event("/api/display"), settings, self.credentials, self.storage,
+                            lambda: datetime.fromisoformat("2026-11-22T15:12:00Z"),
+                            lambda token: self.feed)
+        self.assertEqual(json.loads(response["body"])["refresh_rate"], 1107)
