@@ -68,3 +68,12 @@ Tracked in [issue #5](https://github.com/adit-umakanth/trmnl-ticktick-v2/issues/
 - [x] Add fixture tests for the label, the header-only image change in both layouts, the dashboard time zone, and snapshot reuse. All 40 offline tests passed, and the opt-in live TickTick test was skipped. The work-hours and after-hours previews were visually inspected.
 - [ ] With approval, deploy the change.
 - [x] The owner confirmed on the physical OG on December 7, 2026 that the timestamp works.
+
+## Random delay for scheduled refreshes
+
+Follow-up to [issue #1](https://github.com/adit-umakanth/trmnl-ticktick-v2/issues/1), [issue #3](https://github.com/adit-umakanth/trmnl-ticktick-v2/issues/3), and [PR #7](https://github.com/adit-umakanth/trmnl-ticktick-v2/pull/7).
+
+- [x] Select the earliest eligible refresh boundary, then apply a single random 25–35 second delay to the BYOS interval and show the scheduled time in the Todos header.
+- [x] Verify :00 and :30 alignment, :15 block starts and ends, work-hours changes, bedtime and wake-up, outage retries, and daylight-saving transitions with synthetic fixtures. All 44 offline tests passed. The opt-in live TickTick test was skipped. SAM lint passed, and all four fixture previews were 800×480, 2-bit grayscale PNGs under 90,000 bytes.
+- [ ] Run the Linux arm64 container build. The Docker daemon was unavailable.
+- [ ] Verify actual refresh timing and whether the errors decrease on the physical OG after an approved deployment.

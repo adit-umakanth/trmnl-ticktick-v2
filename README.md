@@ -4,9 +4,9 @@ A single-device BYOS server for the TRMNL OG. It uses the TickTick Open API, dra
 
 Work Tasks appears on refresh from 8:00 a.m. up to 5:00 p.m., Monday to Friday, in the configured dashboard time zone. After hours and on weekends, Todos fills the space.
 
-While awake, the dashboard refreshes on the next :00 or :30 of the hour by default, skipping one less than a minute away. It wakes 30 seconds after the next Time Blocking block starts or ends, or after Work Tasks appears or hides at 8:00 a.m. and 5:00 p.m. on weekdays, if that comes no later.
+While awake, the next eligible :00 or :30 is the default refresh boundary. The dashboard skips an aligned boundary less than a minute away. An earlier block start or end, weekday Work Tasks change at 8:00 a.m. or 5:00 p.m., or bedtime takes precedence. Each scheduled refresh adds a random 25–35 seconds after the chosen boundary, including block changes at :15 and retries after an outage.
 
-The dashboard sleeps from 10:00 p.m. to 7:00 a.m. daily by default, in the configured dashboard time zone. At bedtime it shows the next refresh time and asks the device to wait until wake-up. A manual refresh during the window recalculates the remaining wait. The dashboard skips TickTick and credential reads during sleep and resumes its usual cadence at wake-up.
+The dashboard sleeps from 10:00 p.m. to 7:00 a.m. daily by default, in the configured dashboard time zone. The scheduled bedtime refresh shows the sleep screen and sets the next refresh 25–35 seconds after wake-up. A manual refresh during the window recalculates the wait. The dashboard skips TickTick and credential reads during sleep and resumes its usual cadence after wake-up.
 
 The renderer uses antialiased Source Sans 3 with native grayscale levels 0, 85, 170, and 255 in a 2-bit grayscale PNG. The OG requires firmware 1.6.0 or newer for this format. Source Sans 3 is bundled under the [SIL Open Font License](app/fonts/OFL.txt). [TRMNL image format guide](https://docs.trmnl.com/go/diy/imagemagick-guide)
 

@@ -7,6 +7,7 @@ import os
 from datetime import datetime, time, timedelta, timezone
 from functools import lru_cache
 from math import ceil
+from random import randint
 from zoneinfo import ZoneInfo
 
 from dateutil.tz import resolve_imaginary
@@ -17,8 +18,8 @@ from ticktick import TickTick, TickTickError
 
 LOG = logging.getLogger(__name__)
 LOG.setLevel(logging.INFO)
-# Wake shortly after a scheduled change so a device that wakes a little early still sees it.
-CHANGE_GRACE_SECONDS = 30
+MIN_REFRESH_DELAY = 25
+MAX_REFRESH_DELAY = 35
 # Skip an aligned wake this close to now and use the following one.
 MIN_ALIGNED_SECONDS = 60
 
@@ -87,15 +88,12 @@ def display_timing(local, settings):
     return None, min(refresh, ceil(next_bedtime - instant))
 
 
-def refresh_before_changes(local, refresh, changes):
-    """Wake just after the next scheduled dashboard change when it comes no later than the
-    planned wake, so a change at :00 or :30 is not missed by a wake on the exact minute."""
+def refresh_for_next_change(local, refresh, changes):
+    """Choose the earliest boundary before applying the random delay."""
     instant = local.timestamp()
     upcoming = [ceil(change - instant) for change in changes
                 if change is not None and change > instant]
-    if upcoming and min(upcoming) <= refresh:
-        return min(upcoming) + CHANGE_GRACE_SECONDS
-    return refresh
+    return min([refresh, *upcoming])
 
 
 def byos(event, settings, credentials, snapshots, clock, ticktick=TickTick):
@@ -129,6 +127,7 @@ def byos(event, settings, credentials, snapshots, clock, ticktick=TickTick):
     now = clock()
     local = now.astimezone(ZoneInfo(settings["DASHBOARD_TIMEZONE"]))
     sleep_until, refresh = display_timing(local, settings)
+    delay = randint(MIN_REFRESH_DELAY, MAX_REFRESH_DELAY)
     if sleep_until is not None:
         payload = render(sleep_until=sleep_until)
     else:
@@ -138,16 +137,17 @@ def byos(event, settings, credentials, snapshots, clock, ticktick=TickTick):
                 settings["INBOX_ID"], settings["WORK_LIST_ID"],
                 settings["TIME_BLOCKING_LIST_ID"], local
             )
-            refresh = refresh_before_changes(local, refresh,
-                                             (block_change, next_work_hours_change(local)))
-            payload = render(*sections, next_update=local + timedelta(seconds=refresh))
+            refresh = refresh_for_next_change(local, refresh,
+                                              (block_change, next_work_hours_change(local)))
+            next_update = datetime.fromtimestamp(now.timestamp() + refresh + delay, local.tzinfo)
+            payload = render(*sections, next_update=next_update)
         except TickTickError as error:
             LOG.warning(json.dumps({"event": "ticktick_unavailable", "reason": str(error)}))
             payload = render(outage=True)
     filename = snapshots.publish(payload, int(now.timestamp()))
     return respond(200, {
         "status": 0, "image_url": f"{base}/images/{filename}.png", "filename": filename,
-        "refresh_rate": refresh, "reset_firmware": False,
+        "refresh_rate": refresh + delay, "reset_firmware": False,
         "update_firmware": False, "firmware_url": None, "special_function": "none",
         "maximum_compatibility": False, "temperature_profile": "default",
     })
