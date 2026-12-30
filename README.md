@@ -4,8 +4,7 @@ A single-device BYOS server that puts your TickTick tasks, time blocks, and habi
 
 ## Dashboard preview
 
-![Example TRMNL dashboard showing current and upcoming time blocks, Todos, Work Tasks, and Daily Habits](docs/dashboard-preview.png)
-
+![Example TRMNL dashboard showing current and upcoming time blocks, Todos, Work Tasks, and Daily Habits](docs/dashboard-preview.png)\
 *Weekday dashboard with fictional TickTick data.*
 
 Work Tasks appears on refresh from 8:00 a.m. up to 5:00 p.m., Monday to Friday, in the configured dashboard time zone. After hours and on weekends, Todos fills the space.
