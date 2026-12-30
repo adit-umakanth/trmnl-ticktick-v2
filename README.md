@@ -2,6 +2,8 @@
 
 A single-device BYOS server for the TRMNL OG. It uses the TickTick Open API, draws an 800×480 four-gray dashboard with a split time block header, task cards, and a Daily Habits strip, and serves snapshots on a home-IP-restricted HTTPS endpoint.
 
+![Example TRMNL dashboard showing current and upcoming time blocks, Todos, Work Tasks, and Daily Habits](docs/dashboard-preview.png)
+
 Work Tasks appears on refresh from 8:00 a.m. up to 5:00 p.m., Monday to Friday, in the configured dashboard time zone. After hours and on weekends, Todos fills the space.
 
 While awake, the next eligible :00 or :30 is the default refresh boundary. The dashboard skips an aligned boundary less than a minute away. An earlier block start or end, weekday Work Tasks change at 8:00 a.m. or 5:00 p.m., or bedtime takes precedence. Each scheduled refresh adds a random 25–35 seconds after the chosen boundary, including block changes at :15 and retries after an outage.
