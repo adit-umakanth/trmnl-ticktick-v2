@@ -1,16 +1,22 @@
 # TickTick dashboard for TRMNL OG
 
-A single-device BYOS server for the TRMNL OG. It uses the TickTick Open API, draws an 800×480 four-gray dashboard with a split time block header, task cards, and a Daily Habits strip, and serves snapshots on a home-IP-restricted HTTPS endpoint.
+A single-device BYOS server that puts your TickTick tasks, time blocks, and habits on a TRMNL OG. It reads from the TickTick Open API and serves dashboard snapshots through an HTTPS endpoint restricted to your home IP address.
+
+## Dashboard preview
 
 ![Example TRMNL dashboard showing current and upcoming time blocks, Todos, Work Tasks, and Daily Habits](docs/dashboard-preview.png)
 
+*Weekday dashboard with fictional TickTick data.*
+
 Work Tasks appears on refresh from 8:00 a.m. up to 5:00 p.m., Monday to Friday, in the configured dashboard time zone. After hours and on weekends, Todos fills the space.
+
+## Display behavior
 
 While awake, the next eligible :00 or :30 is the default refresh boundary. The dashboard skips an aligned boundary less than a minute away. An earlier block start or end, weekday Work Tasks change at 8:00 a.m. or 5:00 p.m., or bedtime takes precedence. Each scheduled refresh adds a random 25–35 seconds after the chosen boundary, including block changes at :15 and retries after an outage.
 
 The dashboard sleeps from 10:00 p.m. to 7:00 a.m. daily by default, in the configured dashboard time zone. The scheduled bedtime refresh shows the sleep screen and sets the next refresh 25–35 seconds after wake-up. A manual refresh during the window recalculates the wait. The dashboard skips TickTick and credential reads during sleep and resumes its usual cadence after wake-up.
 
-The renderer uses antialiased Source Sans 3 with native grayscale levels 0, 85, 170, and 255 in a 2-bit grayscale PNG. The OG requires firmware 1.6.0 or newer for this format. Source Sans 3 is bundled under the [SIL Open Font License](app/fonts/OFL.txt). [TRMNL image format guide](https://docs.trmnl.com/go/diy/imagemagick-guide)
+The renderer produces an 800×480, 2-bit grayscale PNG with antialiased Source Sans 3 and four native grayscale levels (0, 85, 170, and 255). The OG requires firmware 1.6.0 or newer for this format. Source Sans 3 is bundled under the [SIL Open Font License](app/fonts/OFL.txt). [TRMNL image format guide](https://docs.trmnl.com/go/diy/imagemagick-guide)
 
 ## Run locally
 
